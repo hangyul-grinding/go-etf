@@ -21,7 +21,7 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
-    for (const w of ws) if ('focus' in w) return w.focus();
+    for (const w of ws) if ('focus' in w && w.url.startsWith(self.registration.scope)) return w.focus();   // 12/13 같은 주소의 한결ERP·건강 앱 창은 건드리지 않음
     return clients.openWindow(e.notification.data.url || './');
   }));
 });
