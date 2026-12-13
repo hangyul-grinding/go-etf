@@ -1021,7 +1021,7 @@ async function pushOn(){
     const reg=await navigator.serviceWorker.ready;
     const b=atob(VAPID_PUB.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-VAPID_PUB.length%4)%4));
     const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(b,c=>c.charCodeAt(0))});
-    const j=sub.toJSON(); D.pushGone=(D.pushGone||[]).filter(x=>x!==j.endpoint); D.pushSubs=(D.pushSubs||[]).filter(x=>x.endpoint!==j.endpoint); D.pushSubs.push({endpoint:j.endpoint,keys:j.keys,at:nowStr()});
+    const j=sub.toJSON(); D.pushGone=(D.pushGone||[]).filter(x=>x!==j.endpoint); D.pushSubs=(D.pushSubs||[]).filter(x=>x.endpoint!==j.endpoint); D.pushSubs.push({endpoint:j.endpoint,keys:j.keys,at:nowStr(),o:'g2'});   // 12/13 o: 새 주소 등록 → 도우미가 예전 주소 등록엔 안 보냄
     save(); openPlan(); toast('🔔 이 기기에서 알림을 받아요');
   }catch(e){toast('알림 켜기 실패: '+e.message)}
 }
