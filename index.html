@@ -354,7 +354,9 @@ async function pull(){
     const remote=await decData(e.value,syncPw);
     if(syncId!==id) return;
     const rAt=remote.savedAtMs||e.updated||0, lAt=D.savedAtMs||0;
-    if(rAt>lAt){
+    // 12/13: 이 기기가 비어 있으면(새 주소·새 기기) 서버 것을 받음 — 빈 화면의 저장 시각이 더 새것이라고 서버 데이터를 덮어쓰면 안 됨
+    const lEmpty=!Object.keys(D.stocks||{}).length&&!(D.buys||[]).length, rFull=Object.keys(remote.stocks||{}).length>0;
+    if(rAt>lAt||(lEmpty&&rFull)){
       localStorage.setItem(KEY+'_before_sync',ser(D));
       const ms=mergeSubs(remote,D), more=ms.subs.length!==((remote.pushSubs||[]).length);
       D=fix(remote); D.pushSubs=ms.subs; D.pushGone=ms.gone; D.syncAt=rAt; store(); render(); syncShow('연동됨');
