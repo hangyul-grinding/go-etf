@@ -409,8 +409,8 @@ async function pullRec(){
   if(JSON.stringify(bc)!==JSON.stringify(BC)){ BC=bc; localStorage.setItem('goetf_bc',JSON.stringify(BC)); nv=true; }
   const wy=RD.why?Object.assign({id},RD.why):null;
   if(JSON.stringify(wy)!==JSON.stringify(WY)){ WY=wy; localStorage.setItem('goetf_why',JSON.stringify(WY)); }
-  const pxCh=applyPx(RD.px), kwCh=applyKw(RD.kw), tgCh=applyTgt0(RD.tgt0);
-  if(mergeRec(RD)||pxCh||kwCh||tgCh){ save(); render(); } else if(nv) render();
+  const pxCh=applyPx(RD.px), kwCh=applyKw(RD.kw), tgCh=applyTgt0(RD.tgt0), rpCh=applyRep(RD.rep);
+  if(mergeRec(RD)||pxCh||kwCh||tgCh||rpCh){ save(); render(); } else if(nv) render();
 }
 const gradeOf=r=>{const g=String((r&&(r.grade||r.tier))||'').toUpperCase().replace(/\s*(OR|~|,)\s*/g,'/');return /^[SABCDE](\/[SABCDE])?$/.test(g)?g:''};
 const lowTier=g=>g?g.split('/').sort((a,b)=>'SABCDE'.indexOf(b)-'SABCDE'.indexOf(a))[0]:'';
@@ -807,6 +807,10 @@ function planKr(krw,T0){
     used.add(k); left-=s._pk; buys.push({s,name:s.name,n:1,amt:s._pk}); }
   return {buys,left,T};
 }
+// 새 레포트: 없는 종목은 관심(0주)으로 추가, 있는 종목은 레포트 요약만 새 것으로. 한 번 넣은 것은 다시 안 넣음(사장님이 지운 종목이 되살아나지 않게)
+function applyRep(l){ let ch=false; for(const x of l||[]){ D.repSeen=D.repSeen||{}; if((D.repSeen[x.key]||'')>=x.at) continue; const s=D.stocks[x.key];
+    if(s){ s.report=x.report; if(!s.risk) s.risk=x.risk; } else D.stocks[x.key]=newStock({key:x.key,name:x.name,code:x.code,market:'KR',cur:'KRW',sector:x.sector||'',sub:x.sub||'',price:x.price,report:x.report,risk:x.risk,addedAt:x.at});
+    D.repSeen[x.key]=x.at; ch=true; } return ch; }
 function applyTgt0(o){ if(!o||!o.v||(D.tgtV||0)>=o.v) return false; let all=true;
   for(const [k,v] of Object.entries(o.d||{})){ const s=D.stocks[k]; if(!s) all=false; else if(num(s.tgt)==null) s.tgt=v; }
   if(all) D.tgtV=o.v; if(!D.twFrom) D.twFrom=today(); return true; }
@@ -1968,6 +1972,7 @@ if(SELFTEST){
     D.twFrom='2026-01-01'; D.tw={}; const tk=trades('2026-01-01')[0].k; D.tw[tk]={w:WHY.buy[3]}; ok('돌아보기: 급해서 = 규칙과 다르게',reviewHtml().includes('규칙과 다르게</span><b>1번'),true);
     let e='없음'; try{ repHtml()+krBoxes(r)+buyHtml('KR')+sigHelp()+bcHtml() }catch(x){e=x.message} ok('목표: 화면 그리기',e,'없음');
     { const w0=WY; WY={id:syncId,at:'2026-01-02',d:{'KR:a':{w:'<b>가',t:'나'}}}; ok('왜 올렸을까: 글자 그대로·없으면 빈칸',whyBox('KR:a').includes('&lt;b&gt;가')+'|'+whyBox('KR:zz'),'true|'); WY={id:'딴계정',d:WY.d}; ok('왜 올렸을까: 다른 계정 것 안 보임',whyBox('KR:a'),''); WY=w0; }
+    { const x=[{key:'KR:new',name:'새것',code:'new',price:5,report:'요약',risk:'r',at:'2026-01-02'}], sn=D.repSeen; D.repSeen={}; const a=applyRep(x), q=D.stocks['KR:new']; ok('새 레포트: 관심으로 추가',a+q.name+q.qty+q.report,'true새것0요약'); q.risk='내 글'; x[0].at='2026-02-02'; x[0].report='둘'; applyRep(x); ok('새 레포트: 내 글은 안 지움',q.report+q.risk,'둘내 글'); delete D.stocks['KR:new']; ok('새 레포트: 지운 종목 안 되살아남',applyRep(x)+'|'+!!D.stocks['KR:new'],'false|false'); D.repSeen=sn; }
     D.tgtV=0; const z={v:1,d:{'KR:c':7}}; ok('처음 목표는 한 번만',[applyTgt0(z),D.stocks['KR:c'].tgt,applyTgt0(z)].join(),'true,7,false');
     D.tw={}; D.twFrom=null; D.tgtV=0; [D.stocks,D.cash,D.cashUS,D.fx,MA,MK]=sv; }
   ok('계정마다 저장 칸 다름',dataKey('aaaaaaaaaaaaaaaa11')!==dataKey('bbbbbbbbbbbbbbbb22'),true);
