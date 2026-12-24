@@ -407,6 +407,8 @@ async function pullRec(){
   if(RD.ma&&RD.ma.d&&JSON.stringify(RD.ma)!==JSON.stringify(MA)){ MA=RD.ma; localStorage.setItem('goetf_ma',JSON.stringify(MA)); nv=true; }
   const bc=RD.bc?Object.assign({id},RD.bc):null;
   if(JSON.stringify(bc)!==JSON.stringify(BC)){ BC=bc; localStorage.setItem('goetf_bc',JSON.stringify(BC)); nv=true; }
+  const wy=RD.why?Object.assign({id},RD.why):null;
+  if(JSON.stringify(wy)!==JSON.stringify(WY)){ WY=wy; localStorage.setItem('goetf_why',JSON.stringify(WY)); }
   const pxCh=applyPx(RD.px), kwCh=applyKw(RD.kw), tgCh=applyTgt0(RD.tgt0);
   if(mergeRec(RD)||pxCh||kwCh||tgCh){ save(); render(); } else if(nv) render();
 }
@@ -748,8 +750,9 @@ const grp=s=>s._st[0]==='warn'?'stop':s._st[0];
 
 /* ---------- 12/24 목표 비중 방식 (사장님 OK) ----------
    신호 4개: 🟢 살 때(레포트 종목 + 60월선 근처, 등급은 안 봄 — 12/24 사장님: 레포트는 다 살 종목, 시점이 문제) / 🔵 채울 때(목표 폭보다 아래) / 🟠 줄일 때(위) / ⚪ 그대로 */
-let MA=null, BC=null;
-if(!SELFTEST){ try{MA=JSON.parse(localStorage.getItem('goetf_ma')||'null')}catch(e){} try{BC=JSON.parse(localStorage.getItem('goetf_bc')||'null')}catch(e){} }
+let MA=null, BC=null, WY=null;   // WY = 레포트를 왜 올렸을까 + Claude 생각 (추천 칸 RD.why)
+function whyBox(k){ const x=WY&&WY.id===syncId&&WY.d&&WY.d[k]; return x?`<div class="sect"><h4>💡 왜 올렸을까 <span class="sm">추정</span></h4><div style="font-size:15px">${esc(x.w)}</div><h4 style="margin:12px 0 6px;font-size:15px">🤖 Claude 생각</h4><div style="font-size:15px">${esc(x.t)}</div><div class="sm" style="margin-top:6px">${esc(String(x.at||WY.at||'').replace(/-/g,'.'))} 기준</div></div>`:''; }
+if(!SELFTEST){ try{MA=JSON.parse(localStorage.getItem('goetf_ma')||'null')}catch(e){} try{BC=JSON.parse(localStorage.getItem('goetf_bc')||'null')}catch(e){} try{WY=JSON.parse(localStorage.getItem('goetf_why')||'null')}catch(e){} }
 const NEAR=15, SMALL_KR=10000000, KR_MAX=5, SEMI_T=15;   // 60월선 ±15% / 한국 1,000만까지는 1주씩 / 한국 종목 최대 5% / 반도체 목표 15%
 const tgtOf=s=>num(s.tgt), bandOf=t=>t>=10?5:2;           // 큰 종목 ±5%p, 작은 종목 ±2%p
 function maOf(s,k){ const m=MA&&MA.d&&MA.d[s.key], v=m&&m[k]; return v>0&&s.price>0?(s.price/v-1)*100:null; }
@@ -1313,6 +1316,7 @@ function openDetail(key){
 ${key?`<div class="sm">${s.market==='US'?'🇺🇸 미국':'🇰🇷 국내'} · ${esc(s.code||'')} · ${tierChip(s)} ${secTag(s)} ${s._main?'<span class="sct" style="color:#111827;background:#e5e7eb">주력</span>':''}</div>
 ${(g=>`<span class="sg ${g[0]}">${g[1]}</span> <span class="sm">${esc(g[2])}</span>`)(sig(s,compute(mkOf(s))))}${plBox}
 <div class="sm">60월선보다 ${maTxt(maOf(s,'m60'))} · 120월선보다 ${maTxt(maOf(s,'m120'))}</div>`:''}
+${key?whyBox(key):''}
 <div class="sect"><h4>📝 산 이유</h4><textarea id="d_reason" rows="2" placeholder="예: AI 모델 싸움에서 이길 후보. 천천히 채운다">${v(s.reason)}</textarea>
 <h4 style="margin:12px 0 6px;font-size:15px">⚠️ 다시 볼 조건</h4><textarea id="d_risk" rows="2" placeholder="예: AI 점유율이 계속 밀리거나 검색 광고가 꺾일 때">${v(s.risk)}</textarea>
 <div class="grid" style="margin-top:10px"><label>🎯 목표 비중 (%)<input id="d_tgt" type="number" min="0" max="100" step="any" value="${v(s.tgt)}" placeholder="없음"></label><label>AI 큰 축에 넣기<select id="d_ai"><option value="">알아서 (${isAI(Object.assign({},s,{ai:''}))?'넣음':'안 넣음'})</option><option value="1"${s.ai==='1'?' selected':''}>넣기</option><option value="0"${s.ai==='0'?' selected':''}>빼기</option></select></label>
@@ -1963,6 +1967,7 @@ if(SELFTEST){
     D.stocks['KR:a'].buys=[{d:today(),n:1,p:50000}]; 
     D.twFrom='2026-01-01'; D.tw={}; const tk=trades('2026-01-01')[0].k; D.tw[tk]={w:WHY.buy[3]}; ok('돌아보기: 급해서 = 규칙과 다르게',reviewHtml().includes('규칙과 다르게</span><b>1번'),true);
     let e='없음'; try{ repHtml()+krBoxes(r)+buyHtml('KR')+sigHelp()+bcHtml() }catch(x){e=x.message} ok('목표: 화면 그리기',e,'없음');
+    { const w0=WY; WY={id:syncId,at:'2026-01-02',d:{'KR:a':{w:'<b>가',t:'나'}}}; ok('왜 올렸을까: 글자 그대로·없으면 빈칸',whyBox('KR:a').includes('&lt;b&gt;가')+'|'+whyBox('KR:zz'),'true|'); WY={id:'딴계정',d:WY.d}; ok('왜 올렸을까: 다른 계정 것 안 보임',whyBox('KR:a'),''); WY=w0; }
     D.tgtV=0; const z={v:1,d:{'KR:c':7}}; ok('처음 목표는 한 번만',[applyTgt0(z),D.stocks['KR:c'].tgt,applyTgt0(z)].join(),'true,7,false');
     D.tw={}; D.twFrom=null; D.tgtV=0; [D.stocks,D.cash,D.cashUS,D.fx,MA,MK]=sv; }
   ok('계정마다 저장 칸 다름',dataKey('aaaaaaaaaaaaaaaa11')!==dataKey('bbbbbbbbbbbbbbbb22'),true);
