@@ -785,8 +785,6 @@ function sig(s,r){
 }
 const stageOf=(s,r)=>r.T<SMALL_KR?'🐣 1주씩':s._w==null?'':s._w<0.01?'🐣 보초병':s._w<0.03?'👀 관심':'⭐ 주력';
 const thisYm=()=>today().slice(0,7);
-// 이번 달 산 돈 (원화, 판 돈은 안 뺌)
-function spentMon(m){ const fx=num(D.fx)||0; let v=0; for(const s of Object.values(D.stocks)) if(mkOf(s)===m&&!s.ex) for(const b of s.buys||[]) if(b.side!=='sell'&&!b.past&&String(b.d).slice(0,7)===thisYm()) v+=b.n*b.p*(s.cur==='USD'?fx:1); return v; }
 // 미국: 목표보다 가장 모자란 것부터 1주씩 (반 주 넘게 모자랄 때만)
 function planTgt(krw,m){
   const r=compute(m||'US'); if(!r.ok) return {err:'가격이나 환율을 몰라요'};
@@ -797,9 +795,9 @@ function planTgt(krw,m){
   return {buys:st.filter(x=>x.n).map(x=>({s:x.s,name:x.s.name,n:x.n,amt:x.n*x.s._pk,w1:x.v/T})),left,T};
 }
 // 한국: 편입 후보 중 등급 높고 60월선에 가까운 것부터, 한 업종에 1주씩
-function planKr(krw){
+function planKr(krw,T0){
   const r=compute('KR'); if(!r.ok) return {err:'가격을 모르는 종목이 있어요'};
-  const T=r.T+Math.max(0,krw-r.C), sw={}, ord='PSAB', used=new Set(); let left=krw; const buys=[], miss=[];
+  const T=T0??r.T+Math.max(0,krw-r.C), sw={}, ord='PSAB', used=new Set(); let left=krw; const buys=[], miss=[];
   for(const s of r.act) sw[s.sector||'']=(sw[s.sector||'']||0)+(s._v||0);
   const c=r.act.filter(s=>s._pk>0&&repGroup(s)==='cand').sort((a,b)=>((a.qty>0)-(b.qty>0))||(sw[a.sector||'']-sw[b.sector||''])||(ord.indexOf(effTier(a))-ord.indexOf(effTier(b)))||(Math.abs(maOf(a,'m60'))-Math.abs(maOf(b,'m60'))));
   for(const s of c){ const k=s.sector||''; if(used.has(k)) continue;
@@ -826,16 +824,23 @@ ${non.slice(0,5).map(x=>`<div style="margin-top:8px;font-size:14px"><b>${esc(x.s
 function bcHtml(){ if(!BC||!BC.items||BC.id!==syncId) return ''; const c={'같음':['gr','내 방향과 같음'],'다름':['or','다름'],'참고':['','참고']};
   return `<div class="sec"><h3>📺 이번 주 방송 <span class="sm">${esc(BC.d.slice(5).replace('-','/'))}</span></h3>${BC.items.map((x,i)=>{const y=c[x.fit]||c['참고'];return `<div class="rw ${i?'':'f'}"><span>${esc(x.t)}</span><span class="sg ${y[0]}">${y[1]}</span></div>`}).join('')}</div>`; }
 const sigHelp=()=>`<details class="sec"><summary><b>신호 4개 뜻</b></summary><div class="rw f"><span>🟢 편입 후보</span><span>등급 A·B + 60월선 ±${NEAR}%</span></div><div class="rw"><span>🔵 채울 때</span><span>목표 폭보다 아래</span></div><div class="rw"><span>🟠 줄일 때</span><span>목표 폭보다 위</span></div><div class="rw"><span>⚪ 그대로</span><span>목표 폭 안</span></div></details>`;
-function buyHtml(m){
-  const us=m==='US', sh=(num(D.usShare)??50)/100, amts=num(D.mon)>0?[num(D.mon)]:[1000000,2000000], sp=spentMon(m);
-  const row=(a,i)=>{ const part=a*(us?sh:1-sh), rest=Math.max(0,part-sp), p=us?planTgt(rest,'US'):planKr(rest);
-    if(p.err) return `<div class="rw f"><span>${esc(p.err)}</span><span></span></div>`;
-    return `<div class="rw ${i?'':'f'}"><span>한 달 <b>${manW(a)}</b><br><span class="sm">${us?'미국':'한국'} 몫 ${us?mny(part,'US'):manW(part)}${sp>0?' · 이미 '+(us?mny(sp,'US'):manW(sp))+' 삼':''}</span></span><span>${p.buys.map(b=>`<b>${esc(b.name)} ${b.n}주</b> <span class="sm">${mny(b.amt,m)}</span>`).join('<br>')||'<b>다음 달로</b>'}<br><span class="sm">남는 ${mny(p.left,m)}</span></span></div>`; };
-  return `<h3 style="display:flex;align-items:center;gap:8px"><span style="flex:1">🛒 이번 달 살 것</span><button class="g" onclick="openMon()">✏ 금액</button></h3>${amts.map(row).join('')}<div class="sm" style="margin-top:4px">${us?'목표보다 가장 모자란 것부터':'편입 후보 중 업종이 안 겹치게 1주씩'} · 남는 돈은 다음 달로</div>`;
+// 살 순서 (12/24 사장님: 한 달 금액은 그때그때 달라서 안 정함) — 위에서부터 가진 돈만큼
+function orderUS(max){
+  const r=compute('US'); if(!r.ok) return {err:'가격이나 환율을 몰라요'};
+  const st=r.act.filter(s=>tgtOf(s)>0&&!s.broken&&effTier(s)!=='X'&&s._pk>0).map(s=>({s,v:s._v||0})), rows=[]; let sum=0;
+  for(let i=0;i<500&&st.length;i++){ let b=null;
+    for(const x of st){ const gap=(r.T+sum+x.s._pk)*tgtOf(x.s)/100-x.v, k=gap>x.s._pk/2; if(gap>0&&(!b||(k&&!b.k)||(k===b.k&&gap>b.gap))) b={x,gap,k}; }
+    if(!b) break; const l=rows[rows.length-1];
+    if(!l||l.s!==b.x.s){ if(rows.length>=max) break; rows.push({s:b.x.s,n:0,sum:0}); }
+    const o=rows[rows.length-1]; o.n++; b.x.v+=b.x.s._pk; sum+=b.x.s._pk; o.sum=sum; }
+  return {rows};
 }
-function openMon(){
-  $('#setBox').innerHTML=`<h3>✏ 매달 넣는 돈</h3><p class="sm" style="font-size:14px">미국·한국 합친 금액이에요. 비우면 100만 원과 200만 원을 같이 보여 줘요.</p><div class="grid"><label>한 달 금액 (원)<input id="monA" type="number" value="${D.mon||''}" placeholder="예: 1500000"></label><label>그중 미국 몫 (%)<input id="monS" type="number" min="0" max="100" value="${num(D.usShare)??50}"></label></div><div class="btns"><span class="sp"></span><button onclick="closeM('mSet')">닫기</button><button class="p" onclick="saveMon()">저장</button></div>`; openM('mSet'); }
-function saveMon(){ const a=num($('#monA').value), s=num($('#monS').value); if(s==null||s<0||s>100){toast('미국 몫은 0~100%로 넣어 주세요');return} D.mon=a>0?a:null; D.usShare=s; save(); closeM('mSet'); render(); toast('저장했어요'); }
+function orderKR(){ const r=compute('KR'); if(!r.ok) return {err:'가격을 모르는 종목이 있어요'}; const p=planKr(1e12,r.T); let sum=0; return {rows:p.buys.map(b=>({s:b.s,n:1,sum:sum+=b.amt}))}; }
+function buyHtml(m){
+  const us=m==='US', p=us?orderUS(5):orderKR();
+  const body=p.err?`<div class="sm">${esc(p.err)}</div>`:p.rows.map((x,i)=>`<div class="rw ${i?'':'f'}"><span>${i+1}. <b>${esc(x.s.name)}</b> ${x.n}주</span><span>${mny(x.n*x.s._pk,m)}${us?`<br><span class="sm">여기까지 ${mny(x.sum,m)}</span>`:""}</span></div>`).join('')||'<div class="sm">지금은 살 것이 없어요.</div>';
+  return `<h3>🛒 살 순서</h3>${body}<div class="sm" style="margin-top:4px">${us?'위에서부터 가진 돈만큼만 사면 돼요 · 목표보다 모자란 것부터':'위에서부터 1주씩, 비싼 건 건너뛰어도 돼요 · 등급 A·B, 60월선 근처, 업종마다 하나'}</div>`;
+}
 function krBoxes(r){
   const n=k=>r.hold.filter(s=>k(s._w||0)).length, big=r.T>=SMALL_KR, semi=r.hold.filter(s=>s.sector==='반도체').reduce((a,s)=>a+(s._w||0),0), non=r.hold.filter(s=>!isAI(s)).reduce((a,s)=>a+(s._w||0),0);
   return `<div class="sec"><h3>종목마다 단계</h3><div class="rw f"><span>🐣 보초병 <span class="sm">1% 아래</span></span><b>${big?n(w=>w<0.01)+'종목':'-'}</b></div><div class="rw"><span>👀 관심 <span class="sm">1~3%</span></span><b>${big?n(w=>w>=0.01&&w<0.03)+'종목':'-'}</b></div><div class="rw"><span>⭐ 주력 <span class="sm">3~5% · 최대 5%</span></span><b>${big?n(w=>w>=0.03)+'종목':'-'}</b></div><div class="rw"><span>지금 ${r.hold.length}종목</span><span>목표 20~25종목</span></div>${big?'':'<div class="sm">한국 돈이 1,000만 원이 될 때까지는 % 대신 1주씩 모아요.</div>'}</div>
@@ -1939,28 +1944,29 @@ if(SELFTEST){
     ok('알림 기기: 두 기기 것 합침',m.subs.map(x=>x.endpoint).join(),'a,b');
     ok('알림 기기: 끈 것은 안 살아남',mergeSubs({pushSubs:[{endpoint:'a'}]},{pushSubs:[],pushGone:['a']}).subs.length,0); }
   // 12/24 목표 비중 방식
-  { const sv=[D.stocks,D.cash,D.cashUS,D.fx,MA,MK,D.mon]; D.fx=1000; D.cashUS=20; D.cash=null; D.mon=null;
+  { const sv=[D.stocks,D.cash,D.cashUS,D.fx,MA,MK]; D.fx=1000; D.cashUS=20; D.cash=null;
     const U=(k,q,p,t,x)=>newStock(Object.assign({key:'US:'+k,name:k,market:'US',cur:'USD',qty:q,price:p,tgt:t,tier:'A'},x));
     D.stocks={'US:T':U('T',10,300,30),'US:I':U('I',100,30,30),'US:G':U('G',10,290,30),'US:N':U('N',5,100,5),'US:M':U('M',1,480,5)}; MK='US';
     let r=compute('US'); const sg=()=>r.act.map(s=>sig(s,r)[1].slice(-2)).join();
     ok('목표: 다섯 종목 모두 그대로',sg(),'대로,대로,대로,대로,대로');
     const pt=x=>planTgt(x*1000,'US').buys.map(b=>b.name+b.n).join();
     ok('목표: $373.6 → I 2·G 1주',pt(373.6),'I2,G1'); ok('목표: $747.2 → T 1·I 5·G 1주',pt(747.2),'T1,I5,G1');
-    D.stocks['US:G'].broken=true; ok('목표: 이유 깨지면 안 삼',pt(373.6).includes('G'),false); D.stocks['US:G'].broken=false;
+    { const o=orderUS(50).rows; ok('살 순서: 모자란 것부터',o[0].s.name,'G'); ok('살 순서: 누적 = 합',o[o.length-1].sum,o.reduce((a,x)=>a+x.n*x.s._pk,0)); ok('살 순서: 5줄까지',orderUS(5).rows.length<=5,true); }
+    D.stocks['US:G'].broken=true; ok('살 순서: 이유 깨지면 빠짐',orderUS(50).rows.some(x=>x.s.name==='G'),false); ok('목표: 이유 깨지면 안 삼',pt(373.6).includes('G'),false); D.stocks['US:G'].broken=false;
     D.stocks['US:G'].qty=2; r=compute('US'); ok('목표: 모자라면 채울 때',sig(D.stocks['US:G'],r)[1],'🔵 채울 때'); ok('목표: 넘으면 줄일 때',sig(D.stocks['US:T'],r)[1],'🟠 줄일 때');
     ok('목표: 카드 그리기',card(D.stocks['US:T']).includes('줄일 때'),true);
     MK='KR'; const Kk=(k,p,t,x,q)=>newStock({key:'KR:'+k,name:k,price:p,tier:t,sector:x,qty:q||0});
     D.stocks={'KR:a':Kk('a',50000,'A','반도체'),'KR:b':Kk('b',60000,'A','반도체'),'KR:c':Kk('c',110000,'B','음식료'),'KR:d':Kk('d',900000,'A','바이오·제약'),'KR:e':Kk('e',10000,'A','방산'),'KR:f':Kk('f',10000,'B','건설'),'KR:g':Kk('g',10000,'C','화학'),'KR:h':Kk('h',10000,'B','화학')};
     MA={at:'x',d:{'KR:a':{m60:46000},'KR:b':{m60:50000},'KR:c':{m60:110000},'KR:d':{m60:900000},'KR:e':{m60:5000},'KR:f':{m60:20000},'KR:g':{m60:10000}}};
     ok('레포트 나누기',Object.values(D.stocks).map(repGroup).join(),'cand,wait,cand,cand,wait,check,watch,none');
-    ok('한국: 업종마다 1주, 비싼 건 넘김',planKr(500000).buys.map(b=>b.name).join(),'a,c'); ok('한국: 남는 돈',planKr(500000).left,340000);
+    ok('한국: 업종마다 1주, 비싼 건 넘김',planKr(500000).buys.map(b=>b.name).join(),'a,c'); ok('한국: 남는 돈',planKr(500000).left,340000); ok('한국: 살 순서',orderKR().rows.map(x=>x.s.name+x.sum).join(),'d900000,a950000,c1060000');
     D.stocks['KR:a'].qty=1; r=compute('KR'); ok('한국: 1,000만 전엔 % 신호 안 띄움',sig(D.stocks['KR:a'],r)[1],'⚪ 1주씩 모으는 중');
     D.cash=20000000; D.stocks['KR:a'].qty=30; r=compute('KR'); ok('한국: 5% 넘으면 줄일 때',sig(D.stocks['KR:a'],r)[1],'🟠 줄일 때');
-    D.stocks['KR:a'].buys=[{d:today(),n:1,p:50000}]; ok('이번 달 산 돈',spentMon('KR'),50000);
+    D.stocks['KR:a'].buys=[{d:today(),n:1,p:50000}]; 
     D.twFrom='2026-01-01'; D.tw={}; const tk=trades('2026-01-01')[0].k; D.tw[tk]={w:WHY.buy[3]}; ok('돌아보기: 급해서 = 규칙과 다르게',reviewHtml().includes('규칙과 다르게</span><b>1번'),true);
     let e='없음'; try{ repHtml()+krBoxes(r)+buyHtml('KR')+sigHelp()+bcHtml() }catch(x){e=x.message} ok('목표: 화면 그리기',e,'없음');
     D.tgtV=0; const z={v:1,d:{'KR:c':7}}; ok('처음 목표는 한 번만',[applyTgt0(z),D.stocks['KR:c'].tgt,applyTgt0(z)].join(),'true,7,false');
-    D.tw={}; D.twFrom=null; D.tgtV=0; [D.stocks,D.cash,D.cashUS,D.fx,MA,MK,D.mon]=sv; }
+    D.tw={}; D.twFrom=null; D.tgtV=0; [D.stocks,D.cash,D.cashUS,D.fx,MA,MK]=sv; }
   ok('계정마다 저장 칸 다름',dataKey('aaaaaaaaaaaaaaaa11')!==dataKey('bbbbbbbbbbbbbbbb22'),true);
   ok('계정 없으면 예전 칸',dataKey(''),KEY);
   D.stocks={'KR:E':newStock({key:'KR:E',name:'E',qty:0,price:10000,tier:'B'})};
